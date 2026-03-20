@@ -1,0 +1,1011 @@
+{
+  "name": "AI Support Ticket Triage",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "support-ticket",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "43c08954-bb46-4390-bc04-1e35d01bb395",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        -2400,
+        112
+      ],
+      "webhookId": "support-ticket-webhook"
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "1gTn4_flZ08xstJaRHlitciZ5B1EW3tjR_qE-VgI2vws",
+          "mode": "list",
+          "cachedResultName": "AI Support Ticket System",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1gTn4_flZ08xstJaRHlitciZ5B1EW3tjR_qE-VgI2vws/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Tickets",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1gTn4_flZ08xstJaRHlitciZ5B1EW3tjR_qE-VgI2vws/edit#gid=0"
+        },
+        "options": {}
+      },
+      "id": "56963161-1fd8-4ed4-9d3c-aa5642119e77",
+      "name": "Google Sheets Trigger",
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        -2400,
+        304
+      ],
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "0VEjYHk9ktRVchRV",
+          "name": "Google Sheets Trigger account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalize input from either Webhook or Google Sheets\nconst input = $input.first().json;\n\nlet name, email, subject, message;\n\n// Handle Webhook input\nif (input.body) {\n  name = input.body.name || '';\n  email = input.body.email || '';\n  subject = input.body.subject || '';\n  message = input.body.message || '';\n} else {\n  // Handle Google Sheets input\n  name = input.name || input.Name || '';\n  email = input.email || input.Email || '';\n  subject = input.subject || input.Subject || '';\n  message = input.message || input.Message || '';\n}\n\nreturn [{\n  json: {\n    name: String(name).trim(),\n    email: String(email).trim(),\n    subject: String(subject).trim(),\n    message: String(message).trim(),\n    source: input.body ? 'webhook' : 'google_sheets',\n    received_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "cd0ada42-3ff7-45be-9f61-a53eedea1c01",
+      "name": "Normalize Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2160,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nconst errors = [];\n\nif (!data.name || data.name.trim() === '') {\n  errors.push('Name is required');\n}\n\nif (!data.email || data.email.trim() === '') {\n  errors.push('Email is required');\n} else {\n  const emailRegex = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;\n  if (!emailRegex.test(data.email.trim())) {\n    errors.push('Email format is invalid');\n  }\n}\n\nif (!data.message || data.message.trim() === '') {\n  errors.push('Message is required');\n}\n\nreturn [{\n  json: {\n    ...data,\n    is_valid: errors.length === 0,\n    validation_errors: errors\n  }\n}];"
+      },
+      "id": "12e45efe-ccfa-436d-bf56-8ef2cc4a712d",
+      "name": "Validate Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1920,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.is_valid}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "fecceea3-a06b-491e-8934-575bbeaa9ec7",
+      "name": "Is Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -1680,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nreturn [{\n  json: {\n    name: data.name,\n    email: data.email,\n    subject: data.subject || '',\n    message: data.message,\n    source: data.source,\n    error_reason: data.validation_errors.join('; '),\n    status: 'invalid',\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "f7e9f663-1c5a-4273-aa10-4dd26c84b7ff",
+      "name": "Prepare Invalid Log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1440,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1gTn4_flZ08xstJaRHlitciZ5B1EW3tjR_qE-VgI2vws",
+          "mode": "list",
+          "cachedResultName": "AI Support Ticket System",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1gTn4_flZ08xstJaRHlitciZ5B1EW3tjR_qE-VgI2vws/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 985580216,
+          "mode": "list",
+          "cachedResultName": "InvalidTickets",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1gTn4_flZ08xstJaRHlitciZ5B1EW3tjR_qE-VgI2vws/edit#gid=985580216"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message ",
+              "displayName": "message ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_reason",
+              "displayName": "error_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status ",
+              "displayName": "status ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "3a8bfd41-1de9-4016-996a-b9fa0d358424",
+      "name": "Store Invalid Ticket",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -1200,
+        384
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "hTCTxX4eN6GJCqbi",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$node[\"Normalize Input\"].json.source}}",
+              "value2": "webhook"
+            }
+          ]
+        }
+      },
+      "id": "3614807f-8aea-42e8-bf25-5d7ddc1ed414",
+      "name": "Is Webhook? (Invalid)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -960,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"status\": \"error\", \"message\": \"Invalid input\", \"errors\": {{$node[\"Validate Input\"].json[\"validation_errors\"]}}}",
+        "options": {}
+      },
+      "id": "1a1f7bce-609a-4960-9085-25998f485adc",
+      "name": "Respond Invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nconst subject = (data.subject || '').toLowerCase().trim();\nconst message = (data.message || '').toLowerCase().trim();\nconst name = (data.name || '').trim();\nconst email = (data.email || '').trim();\n\nreturn [{\n  json: {\n    ...data,\n    name: name,\n    email: email,\n    subject_normalized: subject,\n    message_normalized: message\n  }\n}];"
+      },
+      "id": "fe3a7fab-7c7e-4644-8c79-128f0440e441",
+      "name": "Text Normalization",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1440,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nconst combined_text = (data.subject_normalized + ' ' + data.message_normalized).trim();\n\nreturn [{\n  json: {\n    ...data,\n    combined_text: combined_text\n  }\n}];"
+      },
+      "id": "33b8914f-aed1-472d-9904-b712c4e7dad0",
+      "name": "Combine Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1248,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst text = data.combined_text || '';\n\nlet rule_category_hint = 'general_question';\n\nconst billingKeywords = ['refund', 'billing', 'payment', 'charge', 'invoice', 'subscription', 'cancel', 'price', 'cost', 'fee'];\nconst accountKeywords = ['login', 'password', 'sign in', 'signin', 'access', 'account', 'locked', 'reset', 'forgot', 'username', 'credentials'];\nconst technicalKeywords = ['bug', 'error', 'crash', 'not working', 'broken', 'issue', 'fail', 'exception', 'glitch', 'problem', '404', '500'];\nconst featureKeywords = ['feature', 'request', 'suggestion', 'improve', 'add', 'wish', 'would be nice', 'can you add', 'enhancement'];\n\nif (billingKeywords.some(kw => text.includes(kw))) {\n  rule_category_hint = 'billing';\n} else if (accountKeywords.some(kw => text.includes(kw))) {\n  rule_category_hint = 'account_access';\n} else if (technicalKeywords.some(kw => text.includes(kw))) {\n  rule_category_hint = 'technical_issue';\n} else if (featureKeywords.some(kw => text.includes(kw))) {\n  rule_category_hint = 'feature_request';\n}\n\nreturn [{\n  json: {\n    ...data,\n    rule_category_hint: rule_category_hint\n  }\n}];"
+      },
+      "id": "aae57904-037e-4c07-821a-d62963d439b0",
+      "name": "Rule-Based Detection",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1040,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=AIzaSyBSekVGNXlqjjaa-o-p2mFjls331rGjuRA",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "HTTP-Referer",
+              "value": "https://your-app.com"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [\n    {\n      \"parts\": [\n        {\n          \"text\": \"You are a support ticket classifier. Respond with ONLY valid JSON, no markdown, no explanation.\\n\\nClassify into one category: billing, technical_issue, account_access, feature_request, general_question\\n\\nPriority must be: low, medium, or high\\n\\nReturn ONLY this format:\\n{\\\"category\\\": \\\"\\\", \\\"priority\\\": \\\"\\\", \\\"summary\\\": \\\"\\\", \\\"draft_reply\\\": \\\"\\\"}\\n\\nTicket: {{$json.combined_text}}\\nHint: {{$json.rule_category_hint}}\"\n        }\n      ]\n    }\n  ],\n  \"generationConfig\": {\n    \"temperature\": 0.3,\n    \"maxOutputTokens\": 500\n  }\n}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 3000
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "8f13e366-3673-4888-97fe-3efa9eaf8fe4",
+      "name": "AI Classification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -800,
+        -32
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nlet category = null;\nlet priority = null;\nlet summary = null;\nlet draft_reply = null;\nlet ai_success = false;\n\ntry {\n  const content = data.candidates[0].content.parts[0].text;\n  const cleanContent = content.replace(/```json|```/g, '').trim();\n  const parsed = JSON.parse(cleanContent);\n\n  const validCategories = ['billing', 'technical_issue', 'account_access', 'feature_request', 'general_question'];\n  const validPriorities = ['low', 'medium', 'high'];\n\n  if (parsed.category && validCategories.includes(parsed.category)) {\n    category = parsed.category;\n  }\n  if (parsed.priority && validPriorities.includes(parsed.priority)) {\n    priority = parsed.priority;\n  }\n  summary = parsed.summary || null;\n  draft_reply = parsed.draft_reply || null;\n\n  if (category && priority && summary && draft_reply) {\n    ai_success = true;\n  }\n} catch (e) {\n  ai_success = false;\n}\n\nreturn [{\n  json: {\n    name: data.name,\n    email: data.email,\n    subject: data.subject,\n    message: data.message,\n    combined_text: data.combined_text,\n    rule_category_hint: data.rule_category_hint,\n    source: data.source,\n    received_at: data.received_at,\n\n    ai_success,\n    ai_category: category,\n    ai_priority: priority,\n    ai_summary: summary,\n    ai_draft_reply: draft_reply\n  }\n}];"
+      },
+      "id": "79b22040-420c-42e8-8356-fe0992bbef96",
+      "name": "Parse AI Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -416,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{$json.ai_success}}",
+              "value2": true
+            }
+          ]
+        }
+      },
+      "id": "dbdf57bd-3f1d-4c0d-95ad-8dbd2badcb1f",
+      "name": "AI Success?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -240,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nreturn [{\n  json: {\n    name: data.name,\n    email: data.email,\n    subject: data.subject,\n    message: data.message,\n    source: data.source,\n    combined_text: data.combined_text,\n    rule_category_hint: data.rule_category_hint,\n    category: data.ai_category,\n    priority: data.ai_priority,\n    summary: data.ai_summary,\n    draft_reply: data.ai_draft_reply,\n    ai_used: true,\n    timestamp: new Date().toISOString(),\n    status: 'processed'\n  }\n}];"
+      },
+      "id": "603df300-31bd-45a3-aeed-6728e40d2671",
+      "name": "Prepare AI Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\nreturn [{\n  json: {\n    name: data.name,\n    email: data.email,\n    subject: data.subject,\n    message: data.message,\n    source: data.source,\n    combined_text: data.combined_text,\n    rule_category_hint: data.rule_category_hint,\n    category: data.rule_category_hint || 'general_question',\n    priority: 'medium',\n    summary: 'Could not process ticket automatically. Rule-based hint: ' + (data.rule_category_hint || 'none'),\n    draft_reply: 'Thank you for contacting us. We have received your support request and will get back to you shortly. Our team is reviewing your ticket and will respond within 24 hours.',\n    ai_used: false,\n    timestamp: new Date().toISOString(),\n    status: 'processed_fallback'\n  }\n}];"
+      },
+      "id": "5dfd6e7e-7ed2-426d-a918-c35652d3ddec",
+      "name": "AI Fallback Values",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Log AI failure for monitoring\nconst data = $input.first().json;\n\nreturn [{\n  json: {\n    name: data.name,\n    email: data.email,\n    subject: data.subject,\n    combined_text: data.combined_text,\n    rule_category_hint: data.rule_category_hint,\n    error_type: 'ai_classification_failure',\n    error_reason: 'AI returned empty, invalid, or unparseable response',\n    timestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "8f9fd218-7dfd-49ce-85b8-4eac4e604b4c",
+      "name": "Prepare AI Failure Log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1gTn4_flZ08xstJaRHlitciZ5B1EW3tjR_qE-VgI2vws",
+          "mode": "list",
+          "cachedResultName": "AI Support Ticket System",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1gTn4_flZ08xstJaRHlitciZ5B1EW3tjR_qE-VgI2vws/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 734899018,
+          "mode": "list",
+          "cachedResultName": "ErrorLog",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1gTn4_flZ08xstJaRHlitciZ5B1EW3tjR_qE-VgI2vws/edit#gid=734899018"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name ",
+              "displayName": "name ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subject ",
+              "displayName": "subject ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "combined_text",
+              "displayName": "combined_text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_type",
+              "displayName": "error_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_reason",
+              "displayName": "error_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp ",
+              "displayName": "timestamp ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "ae6d1aba-b4fe-4734-8187-b68a9645b4c8",
+      "name": "Store AI Error Log",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        480,
+        384
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "hTCTxX4eN6GJCqbi",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1gTn4_flZ08xstJaRHlitciZ5B1EW3tjR_qE-VgI2vws",
+          "mode": "list",
+          "cachedResultName": "AI Support Ticket System",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1gTn4_flZ08xstJaRHlitciZ5B1EW3tjR_qE-VgI2vws/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1708272777,
+          "mode": "list",
+          "cachedResultName": "ProcessedTickets",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1gTn4_flZ08xstJaRHlitciZ5B1EW3tjR_qE-VgI2vws/edit#gid=1708272777"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "name ",
+              "displayName": "name ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message ",
+              "displayName": "message ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "draft_reply",
+              "displayName": "draft_reply",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "c8ce38d8-591c-4905-b65e-32985095a766",
+      "name": "Store Processed Ticket",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        240,
+        112
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "hTCTxX4eN6GJCqbi",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "aasuprince.kumar@gmail.com",
+        "subject": "=New Support Ticket Processed - {{$json.priority.toUpperCase()}} Priority | {{$json.category}}",
+        "message": "=<h2>New Support Ticket Processed</h2>\n<p><strong>Ticket Details:</strong></p>\n<ul>\n  <li><strong>From:</strong> {{$json.name}} ({{$json.email}})</li>\n  <li><strong>Subject:</strong> {{$json.subject}}</li>\n  <li><strong>Category:</strong> {{$json.category}}</li>\n  <li><strong>Priority:</strong> {{$json.priority}}</li>\n  <li><strong>AI Classified:</strong> {{$json.ai_used}}</li>\n  <li><strong>Rule Hint:</strong> {{$json.rule_category_hint}}</li>\n  <li><strong>Timestamp:</strong> {{$json.timestamp}}</li>\n</ul>\n<p><strong>Summary:</strong></p>\n<p>{{$json.summary}}</p>\n<p><strong>Original Message:</strong></p>\n<p>{{$json.message}}</p>\n<p><strong>Suggested Draft Reply:</strong></p>\n<p>{{$json.draft_reply}}</p>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "48c34a1e-d014-40af-ae4d-dd61714e411f",
+      "name": "Send Notification Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2,
+      "position": [
+        480,
+        112
+      ],
+      "webhookId": "9443b63a-eaba-47e6-a2c9-86510c329e36",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "5ZMhGbY8o3rw5L9U",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.source}}",
+              "value2": "webhook"
+            }
+          ]
+        }
+      },
+      "id": "df86f51f-1355-4367-97d0-2465b1130e3d",
+      "name": "Is Webhook? (Success)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        720,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"status\": \"success\", \"message\": \"Ticket processed successfully\", \"category\": \"{{$json.category}}\", \"priority\": \"{{$json.priority}}\", \"summary\": \"{{$json.summary}}\"}",
+        "options": {}
+      },
+      "id": "f99eb584-5c68-4db2-897f-eb7530b6480c",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        960,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -576,
+        112
+      ],
+      "id": "ad590095-4006-452e-9322-1b19a814339a",
+      "name": "Merge"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input": {
+      "main": [
+        [
+          {
+            "node": "Validate Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Input": {
+      "main": [
+        [
+          {
+            "node": "Is Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Valid?": {
+      "main": [
+        [
+          {
+            "node": "Text Normalization",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare Invalid Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Invalid Log": {
+      "main": [
+        [
+          {
+            "node": "Store Invalid Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Invalid Ticket": {
+      "main": [
+        [
+          {
+            "node": "Is Webhook? (Invalid)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Webhook? (Invalid)": {
+      "main": [
+        [
+          {
+            "node": "Respond Invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Normalization": {
+      "main": [
+        [
+          {
+            "node": "Combine Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine Text": {
+      "main": [
+        [
+          {
+            "node": "Rule-Based Detection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rule-Based Detection": {
+      "main": [
+        [
+          {
+            "node": "AI Classification",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "AI Classification": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response": {
+      "main": [
+        [
+          {
+            "node": "AI Success?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Success?": {
+      "main": [
+        [
+          {
+            "node": "Prepare AI Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Fallback Values",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare AI Result": {
+      "main": [
+        [
+          {
+            "node": "Store Processed Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Fallback Values": {
+      "main": [
+        [
+          {
+            "node": "Store Processed Ticket",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Prepare AI Failure Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare AI Failure Log": {
+      "main": [
+        [
+          {
+            "node": "Store AI Error Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Processed Ticket": {
+      "main": [
+        [
+          {
+            "node": "Send Notification Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Notification Email": {
+      "main": [
+        [
+          {
+            "node": "Is Webhook? (Success)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Webhook? (Success)": {
+      "main": [
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "abf41f94-7fc1-40a8-b72b-36c972985a3d",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7d20ade28bf4d4195d5ba4cf33c3f1a3543b86309b2edec71f237c9b4ad93054"
+  },
+  "id": "JVAOyiwVpa8vbfPa",
+  "tags": [
+    {
+      "updatedAt": "2026-03-18T06:28:39.128Z",
+      "createdAt": "2026-03-18T06:28:39.128Z",
+      "id": "26DGOofHdbvEeOHr",
+      "name": "support"
+    },
+    {
+      "updatedAt": "2026-03-18T06:28:39.107Z",
+      "createdAt": "2026-03-18T06:28:39.107Z",
+      "id": "fCaR2OZCdgKZXJOd",
+      "name": "ai-triage"
+    }
+  ]
+}
